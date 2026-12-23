@@ -83,6 +83,8 @@ export interface GlassShape {
    * (screen orientation). `radius` still drives perimeter-locked effects.
    */
   radii?: readonly [number, number, number, number];
+  /** Tile looks: a clear polished window at (dx, dy) from the centre with half-size r (window look only). */
+  window?: { dx: number; dy: number; r: number };
 }
 
 /** A 2D canvas composited into the optical stack. Bump `version` when redrawn. */
@@ -110,6 +112,8 @@ export interface GlassScene {
   layers: GlassLayer[];
   /** 0..1 hover/focus engagement – lifts specular response. */
   attention?: number;
+  /** Surface look index (0 liquid, 1 frosted, 2 reeded, 3 window); see glass/looks.ts. */
+  look?: number;
 }
 
 export interface GlassRenderer {

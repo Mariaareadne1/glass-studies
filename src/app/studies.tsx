@@ -29,12 +29,15 @@ export interface StudyDef {
   stores: { reset(): void }[];
   /** What the study genuinely does, listed in the focused view (e.g. "Refraction", "Camera"). */
   capabilities?: string[];
+  /** Offers the V4 surface-look switch (frosted / reeded / window / liquid). */
+  looks?: boolean;
 }
 
 export const STUDIES: StudyDef[] = [
   {
     id: 'solar',
     group: 'originals',
+    looks: true,
     num: '01',
     title: 'Solar',
     description: 'A day and night toggle. The glass tile stretches as it travels while the moon breaks into squares that settle into a sun.',
@@ -71,6 +74,7 @@ export const STUDIES: StudyDef[] = [
   {
     id: 'thermal',
     group: 'originals',
+    looks: true,
     num: '04',
     title: 'Thermal',
     description: 'A vertical temperature slider. The thumb tracks your finger exactly; the capsule, the card and the air warm with it.',

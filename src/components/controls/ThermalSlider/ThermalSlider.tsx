@@ -5,6 +5,7 @@ import type { EnvironmentKind } from '../../../glass/types';
 import { usePointerDrag } from '../../../motion/usePointerDrag';
 import { THERMAL_MAX, THERMAL_MIN, THERMAL_STEP, thermalStore } from '../../../state/controls';
 import { useStore } from '../../../state/persistence';
+import { lookStore } from '../../../glass/looks';
 import { useReducedMotion } from '../../../state/reducedMotion';
 import { iconForTemp, snapTemp, THERMAL, ThermalController } from './thermalController';
 
@@ -17,6 +18,8 @@ export function formatTemp(t: number): string {
 export function ThermalSlider({ env }: { env: EnvironmentKind }) {
   const value = useStore(thermalStore);
   const [ctrl] = useState(() => new ThermalController(thermalStore.get()));
+  const look = useStore(lookStore);
+  useEffect(() => ctrl.setLook(look), [ctrl, look]);
   const overlayRef = useRef<HTMLDivElement>(null);
   const sliderRef = useRef<HTMLDivElement>(null);
   const scaleRef = useRef(1);

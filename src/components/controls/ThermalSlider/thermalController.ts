@@ -6,7 +6,9 @@ import { EdgeLight } from '../../../motion/edgeLight';
 import { reduced, Spring, SPRINGS } from '../../../motion/spring';
 import { ledPixels as iconPixels } from '../../../pixels/iconDefinitions';
 import type { IconName } from '../../../pixels/iconDefinitions';
-import { drawPixels, PixelMorpher } from '../../../pixels/PixelMorph';
+import { drawCellGrid, drawPixels, PixelMorpher } from '../../../pixels/PixelMorph';
+import { isTile, LOOK_INDEX } from '../../../glass/looks';
+import type { Look } from '../../../glass/looks';
 import { THERMAL_MAX, THERMAL_MIN, THERMAL_STEP } from '../../../state/controls';
 import { DOT_GAP, glassInk, ledGlow } from '../shared/ink';
 import { clamp, mixRGB, rampRGB, rgba, rubber } from '../shared/math';
@@ -68,6 +70,13 @@ export const tempColor = (t: number): RGB => rampRGB(RAMP, (t - THERMAL_MIN) / (
 export class ThermalController implements StageController {
   readonly display: Spring;
   private deform = new Deformer(0.0012, 0.14);
+  private look: Look = 'liquid';
+
+  /** Surface look (V4 prototype): tiles are rigid acrylic, the liquid look is unchanged. */
+  setLook(l: Look): void {
+    this.look = l;
+    this.invalidate();
+  }
   private edge = new EdgeLight(0.25, 2.4);
   private icon: PixelMorpher;
   private iconName: IconName;
@@ -166,7 +175,10 @@ export class ThermalController implements StageController {
     const dark = ctx.dark;
     const ty = tempToY(t) + this.overshoot * 0.3;
     const squash = Math.abs(this.overshoot) / 120;
-    const d = { along: this.d.along - squash, across: this.d.across + squash * 0.6 };
+    const tile = isTile(this.look);
+    // a tile is solid: it slides and settles, it never stretches or squashes
+    const d = tile ? { along: 1, across: 1 } : { along: this.d.along - squash, across: this.d.across + squash * 0.6 };
+    const iconX = THERMAL.cardX - 66;
 
     // V2: ivory housing filled with a calm peach→lavender gradient; the thumb is a
     // wide pill of creamy glass that crosses the capsule; the card is neutral lavender
@@ -203,6 +215,15 @@ export class ThermalController implements StageController {
       g.fillStyle = glow;
       g.fillRect(x - w, ty - 70, w * 2, 140);
       g.restore();
+      if (tile) {
+        // light behind the frosted card: the temperature colour glows through around the icon
+        const glowC = g.createRadialGradient(iconX, THERMAL.cy, 4, iconX, THERMAL.cy, 90);
+        glowC.addColorStop(0, rgba(color, dark ? 0.5 : 0.42));
+        glowC.addColorStop(1, rgba(color, 0));
+        g.fillStyle = glowC;
+        g.fillRect(iconX - 90, THERMAL.cy - 90, 180, 180);
+        if (this.look === 'reeded') drawPixels(g, this.icon.states(), iconX, THERMAL.cy, 5, ctx.pxPerUnit, { gap: DOT_GAP, ink: glassInk(dark), snap: true, glow: 3, glowAlpha: ledGlow(dark, 0.45) });
+      }
       // card atmosphere: soft cloud forms resting beneath the card glass
       g.save();
       g.beginPath();
@@ -216,15 +237,17 @@ export class ThermalController implements StageController {
         g.fillRect(THERMAL.cardX + dx - r, THERMAL.cy + dy - r, r * 2, r * 2);
       });
       g.restore();
-      // precision ticks inside the capsule; labels outside
+      // precision ticks inside the capsule (on frosted tiles they are etched on the surface instead); labels outside
       g.font = `500 ${Math.max(11, 9 / ctx.cssScale).toFixed(1)}px "Geist Mono Variable", ui-monospace, monospace`;
       g.textAlign = 'right';
       g.textBaseline = 'middle';
       for (let deg = THERMAL_MIN; deg <= THERMAL_MAX; deg++) {
         const y = tempToY(deg);
         const major = deg % 5 === 0;
-        g.fillStyle = `rgba(255,255,255,${major ? 0.85 : 0.5})`;
-        g.fillRect(x + 10, y - 0.6, major ? 12 : 6, 1.2);
+        if (!tile) {
+          g.fillStyle = `rgba(255,255,255,${major ? 0.85 : 0.5})`;
+          g.fillRect(x + 10, y - 0.6, major ? 12 : 6, 1.2);
+        }
         if (major) {
           g.fillStyle = dark ? 'rgba(230,230,255,0.6)' : 'rgba(74,70,98,0.62)';
           g.fillText(`${deg}°`, x - THERMAL.trackHW - 14, y);
@@ -233,7 +256,17 @@ export class ThermalController implements StageController {
     });
 
     const above = ctx.paint('thermal-card', (g) => {
-      drawPixels(g, this.icon.states(), THERMAL.cardX - 66, THERMAL.cy, 5, ctx.pxPerUnit, { gap: DOT_GAP, ink: glassInk(dark), glow: 3, glowAlpha: ledGlow(dark, 0.45) });
+      if (tile) {
+        // ticks etched into the frosted housing face
+        for (let deg = THERMAL_MIN; deg <= THERMAL_MAX; deg++) {
+          const major = deg % 5 === 0;
+          g.fillStyle = dark ? `rgba(255,255,255,${major ? 0.5 : 0.25})` : `rgba(70,64,100,${major ? 0.34 : 0.18})`;
+          g.fillRect(THERMAL.trackX + 12, tempToY(deg) - 0.6, major ? 12 : 6, 1.2);
+        }
+      }
+      if (tile && this.look !== 'reeded') drawCellGrid(g, iconX, THERMAL.cy, 5, dark ? 'rgba(255,255,255,0.07)' : 'rgba(70,64,100,0.08)');
+      if (this.look === 'reeded') return;
+      drawPixels(g, this.icon.states(), iconX, THERMAL.cy, 5, ctx.pxPerUnit, { gap: DOT_GAP, ink: glassInk(dark), glow: 3, glowAlpha: ledGlow(dark, 0.45), snap: tile });
     });
 
     // three grip dots on the thumb surface
@@ -256,12 +289,13 @@ export class ThermalController implements StageController {
         brightness: 1,
         time: ctx.time,
       },
+      look: LOOK_INDEX[this.look],
       under,
       layers: [
         {
           shapes: [
             { cx: THERMAL.trackX, cy: THERMAL.cy, hw: THERMAL.trackHW, hh: THERMAL.trackHH, radius: THERMAL.trackRadius, skew: 0, material: track },
-            { cx: THERMAL.cardX, cy: THERMAL.cy, hw: THERMAL.cardHW, hh: THERMAL.cardHH, radius: THERMAL.cardRadius, skew: 0, material: card },
+            { cx: THERMAL.cardX, cy: THERMAL.cy, hw: THERMAL.cardHW, hh: THERMAL.cardHH, radius: THERMAL.cardRadius, skew: 0, material: card, window: { dx: iconX - THERMAL.cardX, dy: 0, r: 38 } },
           ],
           above,
         },

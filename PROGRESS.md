@@ -1,5 +1,9 @@
 # Progress
 
+## V4 prototype: frosted tiles (branch v4/frosted-tiles, from main 6540a3d; v3 kept at tag v3.0.0)
+- Surface looks for 01 Solar and 04 Thermal: frosted tile (A, default), reeded tile (B), clear window (D), liquid (v3). New shader path `shadeTile()`, rigid tile motion, grid-snapped pixels on an etched dot-matrix, light glowing through the frost. Details and sources: docs/FROSTED_TILES.md.
+- Unit 140/140; E2E looks + smoke + studies 11/11; other studies pixel-identical.
+
 ## V3 Instruments & Loaders (branch v3/glass-instruments)
 Built on v3/new-studies (d62bc60). Baseline for pixel regression: worktree ../glass-studies-v3base at d62bc60 served on :5375.
 

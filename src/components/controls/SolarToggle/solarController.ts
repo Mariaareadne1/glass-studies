@@ -6,7 +6,9 @@ import { Deformer } from '../../../motion/deformation';
 import { EdgeLight } from '../../../motion/edgeLight';
 import { reduced, Spring, SPRINGS } from '../../../motion/spring';
 import { iconPixels } from '../../../pixels/iconDefinitions';
-import { drawPixels, PixelMorpher } from '../../../pixels/PixelMorph';
+import { drawCellGrid, drawPixels, PixelMorpher } from '../../../pixels/PixelMorph';
+import { isTile, LOOK_INDEX } from '../../../glass/looks';
+import type { Look } from '../../../glass/looks';
 import { blendInk, darkWarmInk, DOT_GAP, glassInk, lightInk } from '../shared/ink';
 import { clamp, lerp, mixRGB, rgba, rubber, smoothstep } from '../shared/math';
 import { LIGHT } from '../shared/palette';
@@ -52,6 +54,14 @@ export class SolarController implements StageController {
   private grab = 0;
   private reducedMotion = false;
   private lastDeform = { along: 1, across: 1, lean: 0 };
+
+  private look: Look = 'liquid';
+
+  /** Surface look (V4 prototype): tiles are rigid acrylic, the liquid look is unchanged. */
+  setLook(l: Look): void {
+    this.look = l;
+    this.invalidate?.();
+  }
 
   constructor(on: boolean) {
     this.pos = new Spring(on ? 1 : 0, SPRINGS.travel);
@@ -141,9 +151,13 @@ export class SolarController implements StageController {
     const over = p > 1 ? p - 1 : p < 0 ? -p : 0;
     const tx = positionToX(clamp(p) + Math.sign(p - 0.5) * over * 0.25);
     const squash = (over * SOLAR_TRAVEL * 0.75) / (SOLAR.thumb * 2);
+    const tile = isTile(this.look);
     const d0 = this.lastDeform;
-    const d = { along: d0.along - squash, across: d0.across + squash * 0.6, lean: d0.lean };
+    // a tile is solid: it slides and settles, it never stretches, squashes or leans
+    const d = tile ? { along: 1, across: 1, lean: 0 } : { along: d0.along - squash, across: d0.across + squash * 0.6, lean: d0.lean };
     const dark = ctx.dark;
+    const trackR = tile ? 34 : SOLAR.trackHH;
+    const thumbR = tile ? 22 : 44;
 
     const glowColor = mixRGB(LIGHT.moon, LIGHT.sun, warm);
     const edgeColor = mixRGB(LIGHT.moonEdge, LIGHT.sunEdge, warm);
@@ -160,9 +174,17 @@ export class SolarController implements StageController {
     }
 
     const speed = Math.abs(this.pos.v);
+    const iconInk = blendInk(glassInk(dark), dark ? lightInk : darkWarmInk, smoothstep(0.55, 0.95, this.morph.progress));
     const icon = ctx.paint('solar-icon', (g) => {
+      if (tile && this.look !== 'reeded') {
+        // the dot-matrix cells etched into the tile face
+        drawCellGrid(g, tx, SOLAR.cy, 6.6, dark ? 'rgba(255,255,255,0.07)' : 'rgba(70,64,100,0.07)');
+      }
+      // reeded tiles carry the icon behind the ribs (drawn under the glass instead)
+      if (this.look === 'reeded') return;
       // LED dots on the thumb surface: white moon on silver glass, dark warm sun on cream
       drawPixels(g, this.morph.states(), tx, SOLAR.cy, 6.6, ctx.pxPerUnit, {
+        snap: tile,
         gap: DOT_GAP,
         // ink follows the morph itself, so the moon never turns dark before it becomes the sun
         ink: blendInk(glassInk(dark), dark ? lightInk : darkWarmInk, smoothstep(0.55, 0.95, this.morph.progress)),
@@ -187,7 +209,7 @@ export class SolarController implements StageController {
       // clipped to the capsule so the colour lives inside the glass, not around it
       g.save();
       g.beginPath();
-      g.roundRect(SOLAR.cx - SOLAR.trackHW + 4, SOLAR.cy - SOLAR.trackHH + 4, SOLAR.trackHW * 2 - 8, SOLAR.trackHH * 2 - 8, SOLAR.trackHH);
+      g.roundRect(SOLAR.cx - SOLAR.trackHW + 4, SOLAR.cy - SOLAR.trackHH + 4, SOLAR.trackHW * 2 - 8, SOLAR.trackHH * 2 - 8, trackR - 4);
       g.clip();
       pool(X0 - 20, [0.55, 0.62, 1.0], (dark ? 0.35 : 0.45) * (1 - warm * 0.6), 220);
       pool(X1 + 20, [1.0, 0.72, 0.42], (dark ? 0.3 : 0.55) * warm, 220);
@@ -195,6 +217,18 @@ export class SolarController implements StageController {
     });
 
     const echoes = ctx.paint('solar-echo', (g) => {
+      if (tile) {
+        // light behind the frosted tile: the icon's colour glows through the acrylic
+        const c = mixRGB([0.62, 0.68, 1.0], [1.0, 0.72, 0.38], warm);
+        const glow = g.createRadialGradient(tx, SOLAR.cy, 4, tx, SOLAR.cy, SOLAR.thumb * 1.05);
+        glow.addColorStop(0, rgba(c, dark ? 0.55 : 0.5));
+        glow.addColorStop(1, rgba(c, 0));
+        g.fillStyle = glow;
+        g.fillRect(tx - SOLAR.thumb * 1.1, SOLAR.cy - SOLAR.thumb * 1.1, SOLAR.thumb * 2.2, SOLAR.thumb * 2.2);
+        if (this.look === 'reeded') {
+          drawPixels(g, this.morph.states(), tx, SOLAR.cy, 6.6, ctx.pxPerUnit, { gap: DOT_GAP, ink: iconInk, snap: true, glow: 3, glowAlpha: 0.4 });
+        }
+      }
       // faint end-stop glyphs inside the capsule, fading as the thumb covers them
       const fade = (x: number) => smoothstep(SOLAR.thumb * 0.6, SOLAR.thumb * 1.6, Math.abs(tx - x));
       const a = 0.55;
@@ -213,7 +247,7 @@ export class SolarController implements StageController {
     });
 
     // the warm arc also catches the capsule rim just above the thumb
-    const trackRect = { hw: SOLAR.trackHW, hh: SOLAR.trackHH, radius: SOLAR.trackHH };
+    const trackRect = { hw: SOLAR.trackHW, hh: SOLAR.trackHH, radius: trackR };
     // by day a thin amber arc rests on the upper rim (quiet), brightening with motion
     const thumbEdge = this.edge.params(edgeColor, (dark ? 0.15 : 0.3) * warm);
     const trackEdge = {
@@ -235,10 +269,11 @@ export class SolarController implements StageController {
         brightness: 1,
         time: ctx.time,
       },
+      look: LOOK_INDEX[this.look],
       under,
       layers: [
         {
-          shapes: [{ cx: SOLAR.cx, cy: SOLAR.cy, hw: SOLAR.trackHW, hh: SOLAR.trackHH, radius: SOLAR.trackHH, skew: 0, material: track, edge: trackEdge }],
+          shapes: [{ cx: SOLAR.cx, cy: SOLAR.cy, hw: SOLAR.trackHW, hh: SOLAR.trackHH, radius: trackR, skew: 0, material: track, edge: trackEdge }],
           above: echoes,
         },
         {
@@ -248,8 +283,9 @@ export class SolarController implements StageController {
               cy: SOLAR.cy,
               hw: SOLAR.thumb * d.along,
               hh: SOLAR.thumb * d.across,
-              radius: 44,
+              radius: thumbR,
               skew: d.lean,
+              window: { dx: 0, dy: 0, r: SOLAR.thumb * 0.62 },
               material: thumb,
               edge: thumbEdge,
             },

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { PresentationContext } from '../../app/presentation';
+import { LOOKS, lookStore } from '../../glass/looks';
+import { useStore } from '../../state/persistence';
 import type { StudyDef } from '../../app/studies';
 import type { Theme } from '../../app/theme';
 import type { EnvironmentKind } from '../../glass/types';
@@ -23,6 +25,7 @@ export function FocusView({ study, theme, onClose }: FocusViewProps) {
     return ENVS.some((e) => e.id === q) ? (q as EnvironmentKind) : theme === 'dark' ? 'midnight' : 'pearl';
   });
   const backRef = useRef<HTMLButtonElement>(null);
+  const look = useStore(lookStore);
 
   useEffect(() => {
     backRef.current?.focus();
@@ -65,6 +68,18 @@ export function FocusView({ study, theme, onClose }: FocusViewProps) {
       </div>
       <div className="focus__foot">
         <div>
+          {study.looks && (
+            <div className="look-switch">
+              <div className="chip-row" role="radiogroup" aria-label="Surface">
+                {LOOKS.map((l) => (
+                  <button key={l.id} type="button" role="radio" className="chip" aria-checked={look === l.id} title={l.hint} onClick={() => lookStore.set(l.id)} data-testid={`look-${l.id}`}>
+                    {l.label}
+                  </button>
+                ))}
+              </div>
+              <p className="look-switch__hint">{LOOKS.find((l) => l.id === look)?.hint}</p>
+            </div>
+          )}
           <p>{study.detail}</p>
           {study.capabilities && study.capabilities.length > 0 && (
             <ul className="capabilities" aria-label="What this study does">

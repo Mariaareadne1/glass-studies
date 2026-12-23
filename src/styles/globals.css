@@ -1385,3 +1385,24 @@ button {
     scrollbar-width: none;
   }
 }
+
+/* ---------------------------------------------------------------- V4 surface looks (prototype) */
+.look-switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-bottom: var(--space-3);
+}
+
+.look-switch .chip-row {
+  background: var(--line);
+  border-radius: var(--radius-pill);
+  padding: 2px;
+}
+
+.look-switch__hint {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--ink-3);
+}

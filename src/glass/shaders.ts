@@ -47,6 +47,8 @@ uniform vec4 uGlow[MAXS];
 uniform vec4 uMat2[MAXS];   // shadow, exposure, milk (rim), halo (outer glow)
 uniform vec4 uEdge[MAXS];   // head, intensity, direction, width
 uniform vec4 uEdge2[MAXS];  // rgb, trail
+uniform vec4 uWin[MAXS];   // tile window per shape: dx, dy (design units), half-size, on
+uniform int uLook;         // 0 liquid glass, 1 frosted tile, 2 reeded tile, 3 frosted tile with a clear window
 uniform float uUnionK;      // > 0: shapes fuse into one surface with this fillet width
 uniform vec4 uRad[MAXS];    // per-corner radii (local y-up: +x+y, +x-y, -x-y, -x+y); x < 0 = uniform radius
 
@@ -383,10 +385,146 @@ vec3 shade(vec2 d, vec3 base, float sd, vec2 outward, vec2 lp, vec2 h, float r, 
   return col;
 }
 
+// ---------------------------------------------------------------- tile looks (V4 prototype)
+// Even, pattern-free frost: golden-angle spiral with a per-pixel rotation
+// (the approach WebLG uses), so large radii never show rings or banding.
+vec3 frostHQ(vec2 dd, float radius) {
+  if (radius < 0.25) return samplePrev(dd);
+  float rot = hash(dd * uScale) * 6.2831;
+  vec3 acc = vec3(0.0);
+  for (int k = 0; k < 24; k++) {
+    float fk = float(k);
+    float a = fk * 2.39996 + rot;
+    float rr = radius * sqrt((fk + 0.5) / 24.0);
+    acc += samplePrev(dd + vec2(cos(a), sin(a)) * rr);
+  }
+  return acc / 24.0;
+}
+
+/**
+ * A solid tile of frosted acrylic instead of a liquid slab: a flat, evenly
+ * frosted face, a narrow polished quarter-round edge that bends light only at
+ * the rim, sandblasted grain, a studio reflection fixed in the room (so it
+ * slides across a moving tile) and the same travelling edge light and halo
+ * as the liquid glass. Looks: 1 frosted, 2 reeded (vertical ribs that slice
+ * what is behind), 3 frosted with a clear polished window.
+ */
+vec3 shadeTile(vec2 d, vec3 base, float sd, vec2 outward, vec2 lp, vec2 h, float r, Mat M, vec4 win) {
+  float edgeOn = M.e.y * uTune2.x;
+  float haloAmt = M.m2.w * M.glow.a * uTune3.y;
+  if (sd > (haloAmt > 0.001 || edgeOn > 0.001 ? 70.0 : 16.0)) return base;
+  float px = 1.0 / uScale;
+  float inside = 1.0 - smoothstep(-0.7 * px, 0.7 * px, sd);
+  vec3 col = base;
+  float pearl = uEnvKind == 1 ? 0.0 : 1.0;
+  vec2 Ld = normalize(vec2(-0.5, 0.62));
+  float facing = dot(outward, Ld);
+  float lit = max(facing, 0.0);
+  float unlit = max(-facing, 0.0);
+  if (inside > 0.0) {
+    float bevel = clamp(min(h.x, h.y) * 0.18, 4.0, 10.0);
+    float depth = max(-sd, 0.0);
+    float t = clamp(depth / bevel, 0.0, 1.0);
+    float om = 1.0 - t;
+    // quarter-round edge: slope only inside the bevel, the face is flat
+    float slope = min(om / max(sqrt(max(1.0 - om * om, 0.0)), 0.2), 5.0);
+    vec3 n3 = normalize(vec3(outward * slope, 1.0));
+    vec3 rv = refract(vec3(0.0, 0.0, -1.0), n3, 1.0 / 1.49);
+    vec2 disp = rv.xy / max(-rv.z, 0.3) * 9.0 * om * M.m.x;
+    disp.y = -disp.y;
+    vec2 face = vec2(0.0);
+    float frostR = 9.0;
+    float clearK = 0.0;
+    float ribU = 0.0;
+    float wsd = 1e3;
+    if (uLook == 2) {
+      // reeded: vertical ribs that move with the tile; each rib is a small convex lens
+      float w = 7.0;
+      ribU = fract((lp.x + h.x) / w) - 0.5;
+      face.x -= ribU * 2.0 * 5.0;
+      frostR = 2.2;
+    } else if (uLook == 3 && win.w > 0.5) {
+      // a clear polished window where the shape asks for one (over its icon)
+      vec2 wp = lp - vec2(win.x, -win.y);
+      wsd = sdRR(wp, vec2(win.z), win.z * 0.42);
+      clearK = 1.0 - smoothstep(-1.2, 1.2, wsd);
+      frostR = mix(9.0, 0.0, clearK);
+      face += vec2(-wp.x, wp.y) * 0.05 * clearK;
+    }
+    vec3 body = frostHQ(d + disp + face, frostR * uTune.y * (0.4 + 0.6 * t));
+    // frosted acrylic scatters light: a calm milky body toward the tint
+    vec4 tint = M.tint;
+    body = mix(body, body * tint.rgb * 1.05, tint.a * 0.4);
+    float milk = mix(0.2, 0.04, clearK) * (pearl > 0.5 ? 1.0 : 0.45);
+    body = mix(body, mix(vec3(1.0), tint.rgb, 0.4), milk);
+    body *= M.m2.y;
+    body = screenBlend(body, M.glow.rgb * M.glow.a * (0.6 - 0.4 * clearK));
+    // sandblasted grain and a few sparkles toward the light
+    float grain = hash(floor(d * uScale));
+    body += (grain - 0.5) * 0.014 * (1.0 - clearK);
+    float towardLight = 0.5 + 0.5 * dot(normalize(lp / h + 1e-4), Ld);
+    body += vec3(pow(hash(floor(d * uScale * 0.5) + 17.0), 140.0) * 0.07 * towardLight * (1.0 - clearK));
+    // the face catches more light on the side toward the lamp
+    body = screenBlend(body, vec3(0.045 * towardLight * t));
+    // a studio reflection fixed in the room: it slides across the tile as the tile moves
+    vec2 nd = d / uSize;
+    float glare = exp(-pow((nd.x * 0.75 + nd.y - 0.6) / 0.09, 2.0)) * mix(0.07, 0.11, pearl);
+    body = screenBlend(body, vec3(glare * (0.6 + 0.4 * t)));
+    if (uLook == 2) {
+      // rib crests catch the light, troughs fall a little darker
+      body = screenBlend(body, vec3(exp(-pow((ribU + 0.22) / 0.08, 2.0)) * 0.14));
+      body *= 1.0 - smoothstep(0.38, 0.5, abs(ribU)) * 0.07;
+    }
+    if (uLook == 3 && win.w > 0.5) {
+      // the window's polished rim: lit on the lamp side, shaded opposite
+      vec2 wn = normalize(lp - vec2(win.x, -win.y) + 1e-4);
+      float wl = dot(wn, -Ld);
+      float rim = exp(-pow(wsd / 1.3, 2.0));
+      body = screenBlend(body, vec3(rim * 0.35 * max(wl, 0.0)));
+      body *= 1.0 - rim * 0.12 * max(-wl, 0.0);
+    }
+    // polished edge: bright toward the lamp, a thickness shade away from it
+    float band = om * om;
+    body = screenBlend(body, vec3(1.0, 0.995, 0.99) * band * (0.5 * lit + 0.06));
+    body *= 1.0 - band * unlit * mix(0.22, 0.14, pearl);
+    body += vec3(exp(-pow((t - 0.32) / 0.12, 2.0)) * lit * 0.24);
+    body += vec3(exp(-pow(sd * uScale / 1.1, 2.0)) * (0.16 + 0.32 * lit));
+    // the travelling edge light, as on the liquid glass
+    if (edgeOn > 0.001) {
+      float uu = perimU(lp, h, r);
+      float dl = fract(uu - M.e.x + 0.5) - 0.5;
+      float along = dl * M.e.z;
+      float core = exp(-pow(dl / max(M.e.w, 1e-3), 2.0));
+      float trailv = along < 0.0 ? exp(along / max(M.e2.w, 1e-3)) * 0.6 : 0.0;
+      float k = max(core, trailv) * edgeOn;
+      body = screenBlend(body, mix(M.e2.rgb, vec3(1.0), 0.35 * core) * k * exp(-depth / (bevel * 0.5)) * 1.35);
+    }
+    col = mix(base, body, inside);
+  }
+  if (sd > 0.0) {
+    if (haloAmt > 0.001) {
+      vec4 gl = M.glow;
+      float k = haloAmt * (exp(-sd / 7.0) * 0.55 + exp(-sd / 26.0) * 0.45);
+      col = mix(col, col * gl.rgb * 1.04 + gl.rgb * 0.12, clamp(k, 0.0, 1.0));
+    }
+    if (edgeOn > 0.001) {
+      float u = perimU(lp, h, r);
+      float dl = fract(u - M.e.x + 0.5) - 0.5;
+      float along = dl * M.e.z;
+      float core = exp(-pow(dl / max(M.e.w * 1.5, 1e-3), 2.0));
+      float trailv = along < 0.0 ? exp(along / max(M.e2.w, 1e-3)) * 0.45 : 0.0;
+      float k = max(core, trailv) * edgeOn * (exp(-sd / 3.0) * 0.6 + exp(-sd / 12.0) * 0.35 * uTune3.y);
+      col = mix(col, col * M.e2.rgb + M.e2.rgb * 0.5, clamp(k, 0.0, 1.0));
+    }
+  }
+  return col;
+}
+
 vec3 applyGlass(int i, vec2 d, vec3 base) {
   vec2 lp, h;
   float r;
   float sd = shapeSd(i, d, lp, h, r);
+  if (uLook > 0) return shadeTile(d, base, sd, outwardRR(lp, h, r), lp, h, r, matOf(i), uWin[i]);
   return shade(d, base, sd, outwardRR(lp, h, r), lp, h, r, uGeom2[i].y, matOf(i));
 }
 

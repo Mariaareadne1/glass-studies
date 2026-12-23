@@ -85,6 +85,8 @@ export interface DrawPixelOptions {
   ink?: (c: readonly [number, number, number]) => readonly [number, number, number];
   /** Colour of the glow halo (defaults to white). */
   glowColor?: string;
+  /** Squares hop from cell to cell instead of gliding (dot-matrix tiles). */
+  snap?: boolean;
 }
 
 const scratch = typeof document !== 'undefined' ? document.createElement('canvas') : null;
@@ -123,7 +125,9 @@ export function drawPixels(
   const cos = Math.cos(rot);
   const sin = Math.sin(rot);
   states.forEach((raw, i) => {
-    const s = opts.map ? opts.map(raw, i) : raw;
+    const m = opts.map ? opts.map(raw, i) : raw;
+    // dot-matrix: an in-flight square lights the nearest cell, fading in as it arrives
+    const s = opts.snap ? { ...m, x: Math.round(m.x), y: Math.round(m.y), size: Math.max(m.size, 0.98) } : m;
     if (s.alpha <= 0.01 || s.size <= 0.01) return;
     // centre of this square relative to icon centre, in cells
     const rx = (s.x + 0.5 - 6) * sx;
@@ -158,5 +162,23 @@ export function drawPixels(
     ctx.restore();
   }
   ctx.drawImage(scratch, 0, 0, pxSize, pxSize, x0, y0, size, size);
+  ctx.restore();
+}
+
+/**
+ * A faint etched cell grid for a dot-matrix tile: the 12×12 icon grid
+ * engraved in the tile face, so lit squares visibly sit in their cells.
+ */
+export function drawCellGrid(ctx: CanvasRenderingContext2D, cx: number, cy: number, cell: number, color: string, scaleX = 1, scaleY = 1): void {
+  const half = 6 * cell;
+  ctx.save();
+  ctx.fillStyle = color;
+  const w = Math.max(0.5, cell * 0.06);
+  for (let i = 0; i <= 12; i++) {
+    const x = cx + (i * cell - half) * scaleX;
+    ctx.fillRect(x - w / 2, cy - half * scaleY, w, half * 2 * scaleY);
+    const y = cy + (i * cell - half) * scaleY;
+    ctx.fillRect(cx - half * scaleX, y - w / 2, half * 2 * scaleX, w);
+  }
   ctx.restore();
 }
