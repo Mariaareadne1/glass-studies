@@ -4,7 +4,7 @@ import { GlassStage } from '../../../glass/GlassStage';
 import type { EnvironmentKind } from '../../../glass/types';
 import { usePointerDrag } from '../../../motion/usePointerDrag';
 import { solarStore } from '../../../state/controls';
-import { lookStore } from '../../../glass/looks';
+import { lookStore, patternStore } from '../../../glass/looks';
 import { useStore } from '../../../state/persistence';
 import { useReducedMotion } from '../../../state/reducedMotion';
 import { SOLAR, SolarController } from './solarController';
@@ -23,6 +23,8 @@ export function SolarToggle({ env }: { env: EnvironmentKind }) {
   useEffect(() => ctrl.setOn(on), [ctrl, on]);
   const look = useStore(lookStore);
   useEffect(() => ctrl.setLook(look), [ctrl, look]);
+  const pattern = useStore(patternStore);
+  useEffect(() => ctrl.setPattern(pattern), [ctrl, pattern]);
 
   usePointerDrag(overlayRef, scaleRef, {
     onStart(p) {
@@ -89,7 +91,7 @@ export function SolarToggle({ env }: { env: EnvironmentKind }) {
         className="hit hit--pill"
         data-testid="solar-switch"
         data-state={on ? 'day' : 'night'}
-        style={{ left: SOLAR.cx - SOLAR.trackHW, top: SOLAR.cy - SOLAR.trackHH, width: SOLAR.trackHW * 2, height: SOLAR.trackHH * 2, borderRadius: look === 'liquid' ? SOLAR.trackHH : 34 }}
+        style={{ left: SOLAR.cx - SOLAR.trackHW, top: SOLAR.cy - SOLAR.trackHH, width: SOLAR.trackHW * 2, height: SOLAR.trackHH * 2, borderRadius: look === 'liquid' ? SOLAR.trackHH : look === 'block' ? 14 : 34 }}
         onKeyDown={onKey}
         onClick={onClick}
       />

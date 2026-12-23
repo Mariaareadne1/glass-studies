@@ -6,7 +6,7 @@
 >
 > **V2.1 material polish** (now on `main`): lighter, clearer pearl glass on light studios with dark pearl-grey ink, rounded-square trays for Atmosphere and Thermal, and Halo's orbit ring removed. Before/after pairs are in [docs/media/v2.1](docs/media/v2.1).
 >
-> **V4 prototype, frosted tiles** (branch `v4/frosted-tiles`): 01 Solar and 04 Thermal gain a *Surface* switch: frosted acrylic tiles, reeded tiles, a frosted tile with a clear window, or the original liquid glass. The pixels hop cell to cell in an etched dot-matrix. See [docs/FROSTED_TILES.md](docs/FROSTED_TILES.md). The liquid version is preserved at tag `v3.0.0`.
+> **V4 prototype, glass blocks and frosted tiles** (branch `v4/frosted-tiles`): 01 Solar and 04 Thermal gain a *Surface* switch. The default is realistic pressed **glass blocks** (wave, diamond, reeds or clear faces) over a backlit garden. The other choices are frosted acrylic tiles, reeded tiles, a frosted tile with a clear window, or the original liquid glass. The pixels hop cell to cell. See [docs/FROSTED_TILES.md](docs/FROSTED_TILES.md). The liquid version is preserved at tag `v3.0.0`.
 >
 > **V3, Instruments & Loaders** (now on `main`; developed on `v3/glass-instruments`): fifteen new studies in three collections (**Controls**, **Loaders**, **Optics & Materials**) next to the original six. Several do real work: a video scrubber over real decoded frames, a camera capture with a local image pipeline, an in-browser audio render with WAV export. See [V3 collections](#v3-collections).
 >

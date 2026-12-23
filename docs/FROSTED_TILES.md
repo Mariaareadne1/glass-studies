@@ -1,4 +1,28 @@
-# Frosted tiles (V4 prototype)
+# Glass blocks and frosted tiles (V4 prototype)
+
+## Glass blocks (current default)
+
+After the frosted round, the brief changed to *real tiles, as realistic as possible*, from photos of glass-block walls (green garden and koi behind pressed bricks, wavy / diamond / reeded faces, caustics on the floor). The **Glass block** look recreates that construction in the shader (`shadeBlock()`):
+
+- **Body:** a pressed brick seen face-on, built from a height field with four parts: a rounded outer rim, a thick flat frame, a stepped recess and a moulded inner face. Refraction follows that field's gradient and is split into three wavelengths for slight dispersion.
+- **Faces:** **Wave** (rippled cast glass), **Diamond** (45° prisms), **Reeds** (convex ribs) and **Clear**. Choose one under *Block face* in the focused view; tracks and towers use reeds.
+- **Thick frame:** you look along the side walls, so the content behind is pulled toward the edge and repeated, the way real bricks mirror what is behind them. Thick glass is faintly green-grey, and the steep step turns dark, giving the pressed seam its pair of dark and bright lines. The outermost edge is a thin dark line of glass seen end-on.
+- **Highlights:** sharp ones sit on the pattern crests. A rippling caustic falls in each block's shadow.
+- **What's behind:** glass bricks are only alive with something behind them, so the blocks look onto an out-of-focus, backlit garden (`shared/backlight.ts`: daylight, dense leaves, sun specks, a few blossoms, and a sun patch that follows the state). The **pixel icon sits behind the block** and is distorted by its face like the koi in the reference; the pixels still hop cell to cell.
+
+![Solar: glass blocks, night and day](media/v4-blocks/solar-night-day.jpg)
+![The four faces: wave, diamond, reeds, clear](media/v4-blocks/faces.jpg)
+![Thermal on Pearl, Solar on Midnight](media/v4-blocks/thermal-and-midnight.jpg)
+
+**Glass-block references:**
+- [felixturner/icon-reveal-webgpu](https://github.com/felixturner/icon-reveal-webgpu): an icon under a real 3D glass block, with multi-IOR spectral refraction. No licence is published, so it was studied, not copied; the three-wavelength refraction here borrows the idea.
+- [HappyCool121/Fluted-Glass-Shader-Showcase](https://github.com/HappyCool121/Fluted-Glass-Shader-Showcase): reeded profiles and caustics.
+- [GameDev.net screen-space refraction](https://gamedev.net/shaderlab/52-screen-space-refraction/): offsetting the background lookup by IOR, depth and thickness, which is the basis of the block's displacement.
+- [Glass Block material (gamesartist.co.uk)](https://gamesartist.co.uk/glass-block/): the block-as-normal-map approach this replaces with a full height field.
+
+---
+
+# Frosted tiles (first V4 round)
 
 Branch `v4/frosted-tiles`. The liquid-glass version is preserved at tag **`v3.0.0`**.
 

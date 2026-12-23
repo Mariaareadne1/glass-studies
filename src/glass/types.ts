@@ -85,6 +85,8 @@ export interface GlassShape {
   radii?: readonly [number, number, number, number];
   /** Tile looks: a clear polished window at (dx, dy) from the centre with half-size r (window look only). */
   window?: { dx: number; dy: number; r: number };
+  /** Glass-block look: the moulded face pattern (0 wave, 1 diamond, 2 reeds, 3 clear) and a seed. */
+  block?: { pattern: number; seed: number };
 }
 
 /** A 2D canvas composited into the optical stack. Bump `version` when redrawn. */

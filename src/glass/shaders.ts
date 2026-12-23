@@ -48,6 +48,7 @@ uniform vec4 uMat2[MAXS];   // shadow, exposure, milk (rim), halo (outer glow)
 uniform vec4 uEdge[MAXS];   // head, intensity, direction, width
 uniform vec4 uEdge2[MAXS];  // rgb, trail
 uniform vec4 uWin[MAXS];   // tile window per shape: dx, dy (design units), half-size, on
+uniform vec4 uBlock[MAXS];  // glass block per shape: pattern (0 wave, 1 diamond, 2 reeds, 3 clear), seed, -, on
 uniform int uLook;         // 0 liquid glass, 1 frosted tile, 2 reeded tile, 3 frosted tile with a clear window
 uniform float uUnionK;      // > 0: shapes fuse into one surface with this fillet width
 uniform vec4 uRad[MAXS];    // per-corner radii (local y-up: +x+y, +x-y, -x-y, -x+y); x < 0 = uniform radius
@@ -520,11 +521,155 @@ vec3 shadeTile(vec2 d, vec3 base, float sd, vec2 outward, vec2 lp, vec2 h, float
   return col;
 }
 
+
+// ---------------------------------------------------------------- glass blocks (V4 prototype)
+// A pressed glass brick seen face-on: a rounded outer rim, a flat thick frame,
+// a stepped recess and a patterned inner face. Height is in [0, 1] (block units).
+float blockPattern(vec2 p, float pattern, float seed) {
+  if (pattern < 0.5) {
+    // wavy "cloud" glass: soft, large undulations
+    // ripples with soft ridges, like the cast "cloud" face of a glass brick
+    vec2 q = p * 0.04 + seed * 7.3;
+    float n = vnoise(q) * 0.6 + vnoise(q * 2.3 + 3.1) * 0.3 + vnoise(q * 5.1 - 1.7) * 0.1;
+    float ridge = 1.0 - abs(n * 2.0 - 1.0);
+    return mix(n, ridge, 0.55);
+  } else if (pattern < 1.5) {
+    // diamond prisms: a 45° grid of pyramids with crisp facets
+    vec2 r = vec2(p.x + p.y, p.x - p.y) * 0.7071 / 15.0;
+    vec2 f = fract(r) - 0.5;
+    return 1.0 - 2.0 * max(abs(f.x), abs(f.y));
+  } else if (pattern < 2.5) {
+    // vertical reeds: convex ribs
+    float f = fract(p.x / 13.0) - 0.5;
+    return sqrt(max(1.0 - 4.0 * f * f, 0.0));
+  }
+  // clear: almost flat, the faintest ripple
+  return vnoise(p * 0.02 + seed) * 0.25;
+}
+
+float blockHeight(vec2 lp, vec2 h, float r, vec4 blk) {
+  float sd = sdRR(lp, h, r);
+  float e = max(-sd, 0.0);
+  float m = min(h.x, h.y);
+  float a = clamp(m * 0.05, 2.0, 6.0);    // rounded outer rim
+  float b = clamp(m * 0.2, 7.0, 22.0);    // end of the flat frame
+  float c = b + clamp(m * 0.09, 3.0, 10.0); // end of the step down
+  if (e < a) {
+    float k = e / a;
+    return sqrt(max(1.0 - (1.0 - k) * (1.0 - k), 0.0));
+  }
+  if (e < b) return 1.0 - 0.04 * (e - a) / max(b - a, 1.0);
+  float amp = blk.x < 0.5 ? 0.3 : blk.x < 1.5 ? 0.16 : blk.x < 2.5 ? 0.14 : 0.06;
+  float face = 0.42 + amp * blockPattern(lp, blk.x, blk.y);
+  if (e < c) {
+    float k = smoothstep(0.0, 1.0, (e - b) / max(c - b, 1.0));
+    return mix(0.96, face, k);
+  }
+  return face;
+}
+
+/**
+ * Glass block. Refraction follows the gradient of the block's own height
+ * field (rim, frame, step and pattern), split into three wavelengths for a
+ * little dispersion. The thick frame looks through the side walls, so it
+ * shows the content behind pulled toward the edge, faintly green the way
+ * thick soda-lime glass is. Sharp highlights sit on the pattern's crests.
+ */
+vec3 shadeBlock(vec2 d, vec3 base, float sd, vec2 outward, vec2 lp, vec2 h, float r, Mat M, vec4 blk) {
+  float edgeOn = M.e.y * uTune2.x;
+  if (sd > (edgeOn > 0.001 ? 70.0 : 16.0)) return base;
+  float px = 1.0 / uScale;
+  float inside = 1.0 - smoothstep(-0.7 * px, 0.7 * px, sd);
+  vec3 col = base;
+  float pearl = uEnvKind == 1 ? 0.0 : 1.0;
+  if (inside > 0.0) {
+    float m = min(h.x, h.y);
+    float e = max(-sd, 0.0);
+    float b = clamp(m * 0.2, 7.0, 22.0);
+    float c = b + clamp(m * 0.09, 3.0, 10.0);
+    float hc = blockHeight(lp, h, r, blk);
+    float ep = 0.75;
+    vec2 g = vec2(blockHeight(lp + vec2(ep, 0.0), h, r, blk) - blockHeight(lp - vec2(ep, 0.0), h, r, blk),
+                  blockHeight(lp + vec2(0.0, ep), h, r, blk) - blockHeight(lp - vec2(0.0, ep), h, r, blk)) / (2.0 * ep);
+    // block thickness in design units: the height field is scaled by it
+    float thick = m * 0.55;
+    vec3 n3 = normalize(vec3(-g * thick, 1.0));
+    vec2 slope2 = vec2(g.x, -g.y) * thick;          // design space (y down)
+    // through the thick frame you look along the side walls: content is pulled from the centre outward
+    float frame = 1.0 - smoothstep(b * 0.9, c, e);
+    vec2 od = vec2(outward.x, -outward.y);
+    vec2 wall = -od * frame * (b - e * 0.6) * 1.4;
+    float strength = 1.15 * M.m.x;
+    vec2 disp = -slope2 * strength * 6.0 + wall;
+    vec3 body;
+    body.r = samplePrev(d + disp * 0.96).r;
+    body.g = samplePrev(d + disp).g;
+    body.b = samplePrev(d + disp * 1.05).b;
+    // a touch of scatter in the frame, the face stays clear
+    body = mix(body, frostHQ(d + disp, 3.0), frame * 0.35);
+    // glass seen through: a little more contrast, as the bricks in daylight
+    body = clamp((body - 0.5) * 1.12 + 0.5, 0.0, 1.0);
+    // soda-lime glass: grey with a whisper of green, stronger where it is thick (the frame)
+    vec3 glassTint = mix(vec3(0.95, 0.985, 0.975), vec3(0.88, 0.94, 0.93), frame);
+    body *= glassTint;
+    body = mix(body, body * M.tint.rgb * 1.05, M.tint.a * 0.25);
+    body = screenBlend(body, M.glow.rgb * M.glow.a * 0.5);
+    // steep walls of the step turn dark and green: light leaves through the side
+    float steep = clamp(length(g) * thick * 0.18, 0.0, 1.0);
+    body = mix(body, body * vec3(0.5, 0.58, 0.58), steep * 0.55);
+    // the pressed step reads as two lines: a dark one where the frame breaks, a bright one at the face
+    body *= 1.0 - exp(-pow((e - b) / 1.4, 2.0)) * 0.28;
+    // lighting: sharp highlights on crests, a soft sheen on the frame toward the lamp
+    vec3 L = normalize(vec3(-0.5, 0.62, 0.62));
+    vec3 refv = reflect(vec3(0.0, 0.0, -1.0), n3);
+    float spec = pow(max(dot(refv, L), 0.0), 90.0) * 1.1 * M.m.w;
+    float spec2 = pow(max(dot(refv, L), 0.0), 12.0) * 0.12 * M.m.w;
+    vec2 Ld = normalize(L.xy);
+    float nearRim = 1.0 - smoothstep(0.0, b * 0.5, e);
+    float rimLit = nearRim * max(dot(outward, Ld), 0.0);
+    body += vec3(spec + spec2) + vec3(0.95, 1.0, 0.98) * rimLit * 0.2;
+    body *= 1.0 - nearRim * max(-dot(outward, Ld), 0.0) * 0.25;
+    // the outermost edge is glass seen end-on: a thin dark green-grey line
+    body = mix(body, vec3(0.32, 0.4, 0.38), exp(-pow(e / 1.6, 2.0)) * 0.55);
+    // the moulded seam between frame and face catches a thin line of light
+    body += vec3(exp(-pow((e - c) / 1.2, 2.0)) * 0.18);
+    body += vec3(exp(-pow(sd * uScale / 1.1, 2.0)) * 0.22);
+    // travelling edge light on the outer rim, as on the other looks
+    if (edgeOn > 0.001) {
+      float uu = perimU(lp, h, r);
+      float dl = fract(uu - M.e.x + 0.5) - 0.5;
+      float along = dl * M.e.z;
+      float core = exp(-pow(dl / max(M.e.w, 1e-3), 2.0));
+      float trailv = along < 0.0 ? exp(along / max(M.e2.w, 1e-3)) * 0.6 : 0.0;
+      body = screenBlend(body, mix(M.e2.rgb, vec3(1.0), 0.35 * core) * max(core, trailv) * edgeOn * exp(-e / 6.0) * 1.3);
+    }
+    col = mix(base, body, inside);
+  }
+  return col;
+}
+
+// light focused by the blocks of the next layer: rippling caustics inside their shadow
+float blockCaustic(vec2 d) {
+  float acc = 0.0;
+  for (int i = 0; i < MAXS; i++) {
+    if (i >= uShadowCount) break;
+    vec4 g = uSGeom[i];
+    vec2 lp = vec2(d.x - g.x - 7.0, -(d.y - g.y - 10.0));
+    float s = sdRR(lp, g.zw, min(uSGeom2[i].x, min(g.z, g.w)));
+    float inside = 1.0 - smoothstep(-6.0, 6.0, s);
+    float n = vnoise(lp * 0.05 + 2.0) * 0.6 + vnoise(lp * 0.11 - 4.0) * 0.4;
+    float ridge = 1.0 - abs(n * 2.0 - 1.0);
+    acc = max(acc, pow(ridge, 10.0) * inside * 0.7);
+  }
+  return acc;
+}
+
 vec3 applyGlass(int i, vec2 d, vec3 base) {
   vec2 lp, h;
   float r;
   float sd = shapeSd(i, d, lp, h, r);
-  if (uLook > 0) return shadeTile(d, base, sd, outwardRR(lp, h, r), lp, h, r, matOf(i), uWin[i]);
+  if (uLook == 4 && uBlock[i].w > 0.5) return shadeBlock(d, base, sd, outwardRR(lp, h, r), lp, h, r, matOf(i), uBlock[i]);
+  if (uLook > 0 && uLook < 4) return shadeTile(d, base, sd, outwardRR(lp, h, r), lp, h, r, matOf(i), uWin[i]);
   return shade(d, base, sd, outwardRR(lp, h, r), lp, h, r, uGeom2[i].y, matOf(i));
 }
 
@@ -640,6 +785,7 @@ void main() {
     }
   }
   col *= 1.0 - sh * vec3(0.26, 0.26, 0.19); // cool lavender-grey shadow
+  if (uLook == 4 && uShadowCount > 0) col = screenBlend(col, vec3(1.0, 0.98, 0.9) * blockCaustic(d) * (uEnvKind == 1 ? 0.18 : 0.32));
   if (uHasContent == 1) {
     vec4 c = texture(uContent, fc / uRes);
     col = col * (1.0 - c.a) + c.rgb;

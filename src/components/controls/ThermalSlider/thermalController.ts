@@ -7,8 +7,9 @@ import { reduced, Spring, SPRINGS } from '../../../motion/spring';
 import { ledPixels as iconPixels } from '../../../pixels/iconDefinitions';
 import type { IconName } from '../../../pixels/iconDefinitions';
 import { drawCellGrid, drawPixels, PixelMorpher } from '../../../pixels/PixelMorph';
-import { isTile, LOOK_INDEX } from '../../../glass/looks';
-import type { Look } from '../../../glass/looks';
+import { isTile, LOOK_INDEX, PATTERN_INDEX } from '../../../glass/looks';
+import type { BlockPattern, Look } from '../../../glass/looks';
+import { paintBacklight } from '../shared/backlight';
 import { THERMAL_MAX, THERMAL_MIN, THERMAL_STEP } from '../../../state/controls';
 import { DOT_GAP, glassInk, ledGlow } from '../shared/ink';
 import { clamp, mixRGB, rampRGB, rgba, rubber } from '../shared/math';
@@ -71,6 +72,12 @@ export class ThermalController implements StageController {
   readonly display: Spring;
   private deform = new Deformer(0.0012, 0.14);
   private look: Look = 'liquid';
+  private pattern: BlockPattern = 'wave';
+
+  setPattern(p: BlockPattern): void {
+    this.pattern = p;
+    this.invalidate();
+  }
 
   /** Surface look (V4 prototype): tiles are rigid acrylic, the liquid look is unchanged. */
   setLook(l: Look): void {
@@ -179,6 +186,8 @@ export class ThermalController implements StageController {
     // a tile is solid: it slides and settles, it never stretches or squashes
     const d = tile ? { along: 1, across: 1 } : { along: this.d.along - squash, across: this.d.across + squash * 0.6 };
     const iconX = THERMAL.cardX - 66;
+    const block = this.look === 'block';
+    const iconBehind = this.look === 'reeded' || block;
 
     // V2: ivory housing filled with a calm peach→lavender gradient; the thumb is a
     // wide pill of creamy glass that crosses the capsule; the card is neutral lavender
@@ -202,6 +211,7 @@ export class ThermalController implements StageController {
       g.beginPath();
       g.roundRect(x - w, top, w * 2, bottom - top, THERMAL.trackRadius - 6);
       g.clip();
+      if (block) paintBacklight(g, { x: x - THERMAL.trackHW, y: THERMAL.cy - THERMAL.trackHH, w: THERMAL.trackHW * 2, h: THERMAL.trackHH * 2, r: 12 }, { seed: 5, dark, warmth: k, sunX: x, sunY: ty });
       const col = g.createLinearGradient(0, bottom, 0, top);
       col.addColorStop(0, rgba([0.55, 0.62, 0.98], dark ? 0.45 : 0.62));
       col.addColorStop(0.45, rgba([0.78, 0.76, 0.96], dark ? 0.35 : 0.45));
@@ -215,6 +225,7 @@ export class ThermalController implements StageController {
       g.fillStyle = glow;
       g.fillRect(x - w, ty - 70, w * 2, 140);
       g.restore();
+      if (block) paintBacklight(g, { x: THERMAL.cardX - THERMAL.cardHW, y: THERMAL.cy - THERMAL.cardHH, w: THERMAL.cardHW * 2, h: THERMAL.cardHH * 2, r: 14 }, { seed: 23, dark, warmth: k, sunX: THERMAL.cardX + 60, sunY: THERMAL.cy - 70 });
       if (tile) {
         // light behind the frosted card: the temperature colour glows through around the icon
         const glowC = g.createRadialGradient(iconX, THERMAL.cy, 4, iconX, THERMAL.cy, 90);
@@ -222,7 +233,7 @@ export class ThermalController implements StageController {
         glowC.addColorStop(1, rgba(color, 0));
         g.fillStyle = glowC;
         g.fillRect(iconX - 90, THERMAL.cy - 90, 180, 180);
-        if (this.look === 'reeded') drawPixels(g, this.icon.states(), iconX, THERMAL.cy, 5, ctx.pxPerUnit, { gap: DOT_GAP, ink: glassInk(dark), snap: true, glow: 3, glowAlpha: ledGlow(dark, 0.45) });
+        if (iconBehind) drawPixels(g, this.icon.states(), iconX, THERMAL.cy, 5, ctx.pxPerUnit, { gap: DOT_GAP, ink: glassInk(dark), snap: true, glow: 3, glowAlpha: ledGlow(dark, 0.45) });
       }
       // card atmosphere: soft cloud forms resting beneath the card glass
       g.save();
@@ -264,8 +275,8 @@ export class ThermalController implements StageController {
           g.fillRect(THERMAL.trackX + 12, tempToY(deg) - 0.6, major ? 12 : 6, 1.2);
         }
       }
-      if (tile && this.look !== 'reeded') drawCellGrid(g, iconX, THERMAL.cy, 5, dark ? 'rgba(255,255,255,0.07)' : 'rgba(70,64,100,0.08)');
-      if (this.look === 'reeded') return;
+      if (tile && !iconBehind) drawCellGrid(g, iconX, THERMAL.cy, 5, dark ? 'rgba(255,255,255,0.07)' : 'rgba(70,64,100,0.08)');
+      if (iconBehind) return;
       drawPixels(g, this.icon.states(), iconX, THERMAL.cy, 5, ctx.pxPerUnit, { gap: DOT_GAP, ink: glassInk(dark), glow: 3, glowAlpha: ledGlow(dark, 0.45), snap: tile });
     });
 
@@ -294,8 +305,8 @@ export class ThermalController implements StageController {
       layers: [
         {
           shapes: [
-            { cx: THERMAL.trackX, cy: THERMAL.cy, hw: THERMAL.trackHW, hh: THERMAL.trackHH, radius: THERMAL.trackRadius, skew: 0, material: track },
-            { cx: THERMAL.cardX, cy: THERMAL.cy, hw: THERMAL.cardHW, hh: THERMAL.cardHH, radius: THERMAL.cardRadius, skew: 0, material: card, window: { dx: iconX - THERMAL.cardX, dy: 0, r: 38 } },
+            { cx: THERMAL.trackX, cy: THERMAL.cy, hw: THERMAL.trackHW, hh: THERMAL.trackHH, radius: block ? 12 : THERMAL.trackRadius, skew: 0, material: track, block: block ? { pattern: PATTERN_INDEX.reeds, seed: 2.1 } : undefined },
+            { cx: THERMAL.cardX, cy: THERMAL.cy, hw: THERMAL.cardHW, hh: THERMAL.cardHH, radius: block ? 14 : THERMAL.cardRadius, skew: 0, material: card, window: { dx: iconX - THERMAL.cardX, dy: 0, r: 38 }, block: block ? { pattern: PATTERN_INDEX[this.pattern], seed: 9.2 } : undefined },
           ],
           above,
         },
@@ -309,6 +320,7 @@ export class ThermalController implements StageController {
               radius: THERMAL.thumbRadius,
               skew: 0,
               material: thumb,
+              block: block ? { pattern: PATTERN_INDEX.clear, seed: 3.3 } : undefined,
               edge: this.edge.params(color),
             },
           ],

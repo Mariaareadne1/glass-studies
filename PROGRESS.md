@@ -1,6 +1,7 @@
 # Progress
 
 ## V4 prototype: frosted tiles (branch v4/frosted-tiles, from main 6540a3d; v3 kept at tag v3.0.0)
+- Round 2: realistic glass blocks (default look) from the owner's reference photos: shadeBlock() height field (rim, frame, step, moulded face: wave/diamond/reeds/clear), wall reflections, green-grey thick glass, caustics, backlit garden behind; icon behind the block. Unit 141/141, looks + smoke + studies E2E 11/11, other studies unchanged.
 - Surface looks for 01 Solar and 04 Thermal: frosted tile (A, default), reeded tile (B), clear window (D), liquid (v3). New shader path `shadeTile()`, rigid tile motion, grid-snapped pixels on an etched dot-matrix, light glowing through the frost. Details and sources: docs/FROSTED_TILES.md.
 - Unit 140/140; E2E looks + smoke + studies 11/11; other studies pixel-identical.
 

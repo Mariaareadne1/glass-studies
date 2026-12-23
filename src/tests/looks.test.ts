@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { isTile, LOOK_INDEX, LOOKS, lookStore } from '../glass/looks';
+import { isTile, LOOK_INDEX, LOOKS, lookStore, PATTERN_INDEX, patternStore } from '../glass/looks';
 import { SolarController } from '../components/controls/SolarToggle/solarController';
 import { ThermalController } from '../components/controls/ThermalSlider/thermalController';
 import { sceneCtx } from './support/sceneCtx';
@@ -11,7 +11,7 @@ describe('V4 surface looks', () => {
     lookStore.set('chrome' as never);
     expect(lookStore.get()).toBe('reeded');
     lookStore.reset();
-    expect(lookStore.get()).toBe('frosted');
+    expect(lookStore.get()).toBe('block');
     for (const l of LOOKS) expect(LOOK_INDEX[l.id]).toBeTypeOf('number');
     expect(isTile('liquid')).toBe(false);
     expect(isTile('window')).toBe(true);
@@ -44,5 +44,22 @@ describe('V4 surface looks', () => {
     const t = new ThermalController(22);
     t.setLook('reeded');
     expect(t.scene(sceneCtx()).look).toBe(LOOK_INDEX.reeded);
+  });
+
+  test('glass blocks: every shape carries a moulded face; the chosen pattern reaches the icon block', () => {
+    const s = new SolarController(false);
+    s.setLook('block');
+    s.setPattern('diamond');
+    const sc = s.scene(sceneCtx());
+    expect(sc.look).toBe(LOOK_INDEX.block);
+    expect(sc.layers[1].shapes[0].block).toEqual({ pattern: PATTERN_INDEX.diamond, seed: 4.7 });
+    expect(sc.layers[0].shapes[0].block?.pattern).toBe(PATTERN_INDEX.reeds);
+    const t = new ThermalController(22);
+    t.setLook('block');
+    t.setPattern('clear');
+    const ts = t.scene(sceneCtx());
+    expect(ts.layers[0].shapes.every((sh) => sh.block)).toBe(true);
+    expect(ts.layers[0].shapes[1].block?.pattern).toBe(PATTERN_INDEX.clear);
+    expect(patternStore.get()).toBe('wave');
   });
 });

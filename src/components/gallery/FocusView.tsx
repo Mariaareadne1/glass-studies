@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { PresentationContext } from '../../app/presentation';
-import { LOOKS, lookStore } from '../../glass/looks';
+import { BLOCK_PATTERNS, LOOKS, lookStore, patternStore } from '../../glass/looks';
 import { useStore } from '../../state/persistence';
 import type { StudyDef } from '../../app/studies';
 import type { Theme } from '../../app/theme';
@@ -26,6 +26,7 @@ export function FocusView({ study, theme, onClose }: FocusViewProps) {
   });
   const backRef = useRef<HTMLButtonElement>(null);
   const look = useStore(lookStore);
+  const pattern = useStore(patternStore);
 
   useEffect(() => {
     backRef.current?.focus();
@@ -77,6 +78,15 @@ export function FocusView({ study, theme, onClose }: FocusViewProps) {
                   </button>
                 ))}
               </div>
+              {look === 'block' && (
+                <div className="chip-row" role="radiogroup" aria-label="Block face">
+                  {BLOCK_PATTERNS.map((p) => (
+                    <button key={p.id} type="button" role="radio" className="chip" aria-checked={pattern === p.id} onClick={() => patternStore.set(p.id)} data-testid={`pattern-${p.id}`}>
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+              )}
               <p className="look-switch__hint">{LOOKS.find((l) => l.id === look)?.hint}</p>
             </div>
           )}
