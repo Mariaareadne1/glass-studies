@@ -164,10 +164,14 @@ export class SolarController implements StageController {
     const d = tile ? { along: 1, across: 1, lean: 0 } : { along: d0.along - squash, across: d0.across + squash * 0.6, lean: d0.lean };
     const dark = ctx.dark;
     const block = this.look === 'block';
+    const ceramic = this.look === 'ceramic';
     // the icon sits behind the glass where the glass is meant to distort it
     const iconBehind = this.look === 'reeded' || block;
-    const trackR = block ? 14 : tile ? 34 : SOLAR.trackHH;
-    const thumbR = block ? 10 : tile ? 22 : 44;
+    const trackR = ceramic ? 20 : block ? 14 : tile ? 34 : SOLAR.trackHH;
+    const thumbR = ceramic ? 12 : block ? 10 : tile ? 22 : 44;
+    // ceramic: the tray is glazed like the wall; the sliding tile turns from cobalt by night to honey by day
+    const wallGlaze: RGB = dark ? [0.105, 0.11, 0.145] : [0.915, 0.905, 0.895];
+    const tileGlaze: RGB = mixRGB(dark ? [0.2, 0.27, 0.52] : [0.15, 0.22, 0.45], dark ? [0.86, 0.6, 0.3] : [0.94, 0.74, 0.44], warm);
 
     const glowColor = mixRGB(LIGHT.moon, LIGHT.sun, warm);
     const edgeColor = mixRGB(LIGHT.moonEdge, LIGHT.sunEdge, warm);
@@ -186,7 +190,7 @@ export class SolarController implements StageController {
     const speed = Math.abs(this.pos.v);
     const iconInk = blendInk(glassInk(dark), dark ? lightInk : darkWarmInk, smoothstep(0.55, 0.95, this.morph.progress));
     const icon = ctx.paint('solar-icon', (g) => {
-      if (tile && !iconBehind) {
+      if (tile && !iconBehind && !ceramic) {
         // the dot-matrix cells etched into the tile face
         drawCellGrid(g, tx, SOLAR.cy, 6.6, dark ? 'rgba(255,255,255,0.07)' : 'rgba(70,64,100,0.07)');
       }
@@ -197,8 +201,9 @@ export class SolarController implements StageController {
         snap: tile,
         gap: DOT_GAP,
         // ink follows the morph itself, so the moon never turns dark before it becomes the sun
-        ink: blendInk(glassInk(dark), dark ? lightInk : darkWarmInk, smoothstep(0.55, 0.95, this.morph.progress)),
-        glow: (1 - warm) * 4 + (dark ? 3 : 0),
+        // ceramic: a cream glaze moon on cobalt, a dark umber sun on honey
+        ink: ceramic ? blendInk(lightInk, darkWarmInk, smoothstep(0.55, 0.95, this.morph.progress)) : blendInk(glassInk(dark), dark ? lightInk : darkWarmInk, smoothstep(0.55, 0.95, this.morph.progress)),
+        glow: ceramic ? 1.2 : (1 - warm) * 4 + (dark ? 3 : 0),
         // the warm day ink keeps its full glow; on light studios the dark night ink barely glows
         glowAlpha: dark ? 0.55 : 0.55 * lerp(0.2, 1, smoothstep(0.55, 0.95, this.morph.progress)),
         scaleX: d.along,
@@ -228,7 +233,7 @@ export class SolarController implements StageController {
     });
 
     const echoes = ctx.paint('solar-echo', (g) => {
-      if (tile) {
+      if (tile && !ceramic) {
         // light behind the frosted tile: the icon's colour glows through the acrylic
         const c = mixRGB([0.62, 0.68, 1.0], [1.0, 0.72, 0.38], warm);
         const glow = g.createRadialGradient(tx, SOLAR.cy, 4, tx, SOLAR.cy, SOLAR.thumb * (block ? 0.75 : 1.05));
@@ -284,7 +289,7 @@ export class SolarController implements StageController {
       under,
       layers: [
         {
-          shapes: [{ cx: SOLAR.cx, cy: SOLAR.cy, hw: SOLAR.trackHW, hh: SOLAR.trackHH, radius: trackR, skew: 0, material: track, edge: trackEdge, block: block ? { pattern: PATTERN_INDEX.reeds, seed: 1.3 } : undefined }],
+          shapes: [{ cx: SOLAR.cx, cy: SOLAR.cy, hw: SOLAR.trackHW, hh: SOLAR.trackHH, radius: trackR, skew: 0, material: track, edge: trackEdge, block: block ? { pattern: PATTERN_INDEX.reeds, seed: 1.3 } : undefined, ceramic: ceramic ? { glaze: wallGlaze, recessed: true } : undefined }],
           above: echoes,
         },
         {
@@ -298,6 +303,7 @@ export class SolarController implements StageController {
               skew: d.lean,
               window: { dx: 0, dy: 0, r: SOLAR.thumb * 0.62 },
               block: block ? { pattern: PATTERN_INDEX[this.pattern], seed: 4.7 } : undefined,
+              ceramic: ceramic ? { glaze: tileGlaze } : undefined,
               material: thumb,
               edge: thumbEdge,
             },

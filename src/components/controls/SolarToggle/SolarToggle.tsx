@@ -91,7 +91,7 @@ export function SolarToggle({ env }: { env: EnvironmentKind }) {
         className="hit hit--pill"
         data-testid="solar-switch"
         data-state={on ? 'day' : 'night'}
-        style={{ left: SOLAR.cx - SOLAR.trackHW, top: SOLAR.cy - SOLAR.trackHH, width: SOLAR.trackHW * 2, height: SOLAR.trackHH * 2, borderRadius: look === 'liquid' ? SOLAR.trackHH : look === 'block' ? 14 : 34 }}
+        style={{ left: SOLAR.cx - SOLAR.trackHW, top: SOLAR.cy - SOLAR.trackHH, width: SOLAR.trackHW * 2, height: SOLAR.trackHH * 2, borderRadius: look === 'liquid' ? SOLAR.trackHH : look === 'ceramic' ? 20 : look === 'block' ? 14 : 34 }}
         onKeyDown={onKey}
         onClick={onClick}
       />

@@ -87,6 +87,8 @@ export interface GlassShape {
   window?: { dx: number; dy: number; r: number };
   /** Glass-block look: the moulded face pattern (0 wave, 1 diamond, 2 reeds, 3 clear) and a seed. */
   block?: { pattern: number; seed: number };
+  /** Glazed-ceramic look: the glaze colour, and whether the shape is a tray recessed into the wall. */
+  ceramic?: { glaze: RGB; recessed?: boolean };
 }
 
 /** A 2D canvas composited into the optical stack. Bump `version` when redrawn. */
@@ -114,7 +116,7 @@ export interface GlassScene {
   layers: GlassLayer[];
   /** 0..1 hover/focus engagement – lifts specular response. */
   attention?: number;
-  /** Surface look index (0 liquid, 1 frosted, 2 reeded, 3 window); see glass/looks.ts. */
+  /** Surface look index (0 liquid, 1 frosted, 2 reeded, 3 window, 4 block, 5 ceramic); see glass/looks.ts. */
   look?: number;
 }
 

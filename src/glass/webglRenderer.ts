@@ -169,7 +169,7 @@ export class WebGLGlassRenderer implements GlassRenderer {
     gl.uniform1f(this.u('uUnionK'), Math.max(0, union));
     const n = Math.min(shapes.length, MAX_SHAPES_PER_LAYER);
     const a = (k: number) => new Float32Array(MAX_SHAPES_PER_LAYER * k);
-    const geom = a(4), geom2 = a(4), mat = a(4), tint = a(4), glow = a(4), mat2 = a(4), edge = a(4), edge2 = a(4), rad = a(4).fill(-1), win = a(4), blk = a(4);
+    const geom = a(4), geom2 = a(4), mat = a(4), tint = a(4), glow = a(4), mat2 = a(4), edge = a(4), edge2 = a(4), rad = a(4).fill(-1), win = a(4), blk = a(4), glz = a(4);
     for (let i = 0; i < n; i++) {
       const s = shapes[i];
       const m = s.material;
@@ -184,6 +184,7 @@ export class WebGLGlassRenderer implements GlassRenderer {
       if (s.radii) rad.set(s.radii, o);
       if (s.window) win.set([s.window.dx, s.window.dy, s.window.r, 1], o);
       if (s.block) blk.set([s.block.pattern, s.block.seed, 0, 1], o);
+      if (s.ceramic) glz.set([...s.ceramic.glaze, s.ceramic.recessed ? 2 : 1], o);
       if (s.edge) {
         edge.set([s.edge.head, s.edge.intensity, s.edge.direction, s.edge.width], o);
         edge2.set([s.edge.color[0], s.edge.color[1], s.edge.color[2], s.edge.trail], o);
@@ -201,6 +202,7 @@ export class WebGLGlassRenderer implements GlassRenderer {
     gl.uniform4fv(this.u('uRad'), rad);
     gl.uniform4fv(this.u('uWin'), win);
     gl.uniform4fv(this.u('uBlock'), blk);
+    gl.uniform4fv(this.u('uGlaze'), glz);
   }
 
   private setShadows(shapes: GlassShape[] | undefined, union = 0): void {

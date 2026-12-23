@@ -1,4 +1,28 @@
-# Glass blocks and frosted tiles (V4 prototype)
+# Glazed ceramic, glass blocks and frosted tiles (V4 prototype)
+
+## Glazed ceramic (current default)
+
+Feedback on the glass blocks: they looked like clear plastic over a coloured backdrop that didn't match the rest of the page. The ask was for something that reads as real ceramic tile. The **Glazed ceramic** look (`shadeCeramic()` / `glazeShade()` in `shaders.ts`) is opaque:
+
+- **Body:** each tile has a pillowed edge, and its face is never quite flat (a little handmade waviness), so reflections wobble the way they do on real glaze. Solar's track and Thermal's tower are **trays recessed into the wall**. The tiles slide inside them, rigid, on the same springs as before.
+- **Glaze:** the colour is mottled, with the odd iron speck. It runs thin over the rounded edge, so the pale clay shows through, and pools richer at the foot of a tray's wall. Pale glazes show faint crazing.
+- **Gloss:** a clear Fresnel coat reflects the room, a sharp lamp highlight and a **studio window with its cross-bar**. The window is fixed in the room, so it slides across a tile as the tile moves.
+- **Pixels:** the layer's own pixel art is **glazed into** the tile surface and stands a hair proud of it, so the gloss and window pass over the icon. The pixels still morph cell to cell.
+- **Light:** the state light falls on the glaze, and the travelling edge light glints along the rim.
+- **Colour:** Solar's tile turns from a **cobalt glaze by night to honey by day**. Thermal's sliding tile carries the temperature colour.
+- **Background:** the stage is now **a wall of the same handmade tiles** with grout (ivory on Pearl, ink on Midnight), so the controls belong to it instead of floating over an unrelated backdrop.
+
+![Solar in glazed ceramic, night and day](media/v4-ceramic/solar-night-day.jpg)
+![Thermal on Pearl, Solar on Midnight](media/v4-ceramic/thermal-and-midnight.jpg)
+
+**Ceramic references:**
+- [Realistic ceramic materials, Charlotte Dann](https://charlottedann-9wezyf5ui-pouretrebelle.vercel.app/article/realistic-ceramic-materials): glaze pooling in grooves and receding at sharp edges; the thin-edge/pooling idea here comes from it.
+- [Codrops GLSL studies](https://tympanus.net/codrops/discover/glsl-studies/): the crackle-glaze study, behind the faint crazing network.
+- [James Lee, Tiles](https://james.js.org/tiles): a wall of independently rotating tiles, a reference for future tile-wall motion.
+- [Codrops interactive image grid in three.js](https://tympanus.net/codrops/2025/03/18/building-an-interactive-image-grid-with-three-js/) and the [three.js Switch Lab swap staging](https://discourse.threejs.org/t/switch-lab-a-3d-keyboard-toy-in-the-browser-with-100-switches-you-can-swap-and-type-on-three-js-mobile/95547.md): references for swapping tiles.
+
+---
+
 
 ## Glass blocks (current default)
 

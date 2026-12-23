@@ -43,7 +43,7 @@ export function FocusView({ study, theme, onClose }: FocusViewProps) {
   }, [onClose]);
 
   return (
-    <div className="focus" role="dialog" aria-modal="true" aria-labelledby="focus-title" data-env={env}>
+    <div className={study.looks ? 'focus focus--looks' : 'focus'} role="dialog" aria-modal="true" aria-labelledby="focus-title" data-env={env}>
       <div className="focus__bar">
         <button ref={backRef} type="button" className="back" onClick={onClose}>
           <span aria-hidden="true">←</span> Collection

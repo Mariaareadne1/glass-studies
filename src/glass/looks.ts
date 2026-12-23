@@ -5,9 +5,10 @@ import { createStore } from '../state/persistence';
  * render shapes as solid acrylic tiles (see shadeTile in shaders.ts).
  * Only studies that opt in (Solar 01, Thermal 04) offer the switch.
  */
-export type Look = 'block' | 'liquid' | 'frosted' | 'reeded' | 'window';
+export type Look = 'ceramic' | 'block' | 'liquid' | 'frosted' | 'reeded' | 'window';
 
 export const LOOKS: { id: Look; label: string; hint: string }[] = [
+  { id: 'ceramic', label: 'Glazed ceramic', hint: 'Handmade glazed tiles on a tiled wall: the icon is glazed in' },
   { id: 'block', label: 'Glass block', hint: 'Pressed glass bricks: thick frame, stepped recess, moulded face' },
   { id: 'frosted', label: 'Frosted tile', hint: 'Option A: evenly frosted acrylic, polished edge' },
   { id: 'reeded', label: 'Reeded tile', hint: 'Option B: vertical ribs slice what is behind' },
@@ -15,9 +16,9 @@ export const LOOKS: { id: Look; label: string; hint: string }[] = [
   { id: 'liquid', label: 'Liquid (v3)', hint: 'The current liquid glass, for comparison' },
 ];
 
-export const LOOK_INDEX: Record<Look, number> = { liquid: 0, frosted: 1, reeded: 2, window: 3, block: 4 };
+export const LOOK_INDEX: Record<Look, number> = { liquid: 0, frosted: 1, reeded: 2, window: 3, block: 4, ceramic: 5 };
 
-export const lookStore = createStore<Look>('look-v2', 'block', (raw) => (raw === 'block' || raw === 'liquid' || raw === 'frosted' || raw === 'reeded' || raw === 'window' ? raw : null));
+export const lookStore = createStore<Look>('look-v3', 'ceramic', (raw) => (raw === 'ceramic' || raw === 'block' || raw === 'liquid' || raw === 'frosted' || raw === 'reeded' || raw === 'window' ? raw : null));
 
 /** Moulded face of a glass block. */
 export type BlockPattern = 'wave' | 'diamond' | 'reeds' | 'clear';

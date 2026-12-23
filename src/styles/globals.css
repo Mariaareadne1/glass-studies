@@ -1034,6 +1034,7 @@ button {
 }
 
 /* focused views with a control row give the stage a little less height */
+.focus--looks .focus__frame,
 .focus__frame:has(.transport),
 .focus__frame:has(.study-controls) {
   width: min(100%, 1080px, max(320px, calc((100dvh - 330px) * 640 / 440)));

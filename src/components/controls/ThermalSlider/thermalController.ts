@@ -187,6 +187,11 @@ export class ThermalController implements StageController {
     const d = tile ? { along: 1, across: 1 } : { along: this.d.along - squash, across: this.d.across + squash * 0.6 };
     const iconX = THERMAL.cardX - 66;
     const block = this.look === 'block';
+    const ceramic = this.look === 'ceramic';
+    // ceramic: tray and card glazed like the wall; the thumb carries the temperature colour in its glaze
+    const wallGlaze: RGB = dark ? [0.105, 0.11, 0.145] : [0.915, 0.905, 0.895];
+    const cardGlaze: RGB = dark ? [0.16, 0.17, 0.22] : [0.955, 0.945, 0.93];
+    const thumbGlaze: RGB = mixRGB(color, dark ? [0.3, 0.3, 0.4] : [0.5, 0.48, 0.62], 0.32);
     const iconBehind = this.look === 'reeded' || block;
 
     // V2: ivory housing filled with a calm peach→lavender gradient; the thumb is a
@@ -275,7 +280,7 @@ export class ThermalController implements StageController {
           g.fillRect(THERMAL.trackX + 12, tempToY(deg) - 0.6, major ? 12 : 6, 1.2);
         }
       }
-      if (tile && !iconBehind) drawCellGrid(g, iconX, THERMAL.cy, 5, dark ? 'rgba(255,255,255,0.07)' : 'rgba(70,64,100,0.08)');
+      if (tile && !iconBehind && !ceramic) drawCellGrid(g, iconX, THERMAL.cy, 5, dark ? 'rgba(255,255,255,0.07)' : 'rgba(70,64,100,0.08)');
       if (iconBehind) return;
       drawPixels(g, this.icon.states(), iconX, THERMAL.cy, 5, ctx.pxPerUnit, { gap: DOT_GAP, ink: glassInk(dark), glow: 3, glowAlpha: ledGlow(dark, 0.45), snap: tile });
     });
@@ -305,8 +310,8 @@ export class ThermalController implements StageController {
       layers: [
         {
           shapes: [
-            { cx: THERMAL.trackX, cy: THERMAL.cy, hw: THERMAL.trackHW, hh: THERMAL.trackHH, radius: block ? 12 : THERMAL.trackRadius, skew: 0, material: track, block: block ? { pattern: PATTERN_INDEX.reeds, seed: 2.1 } : undefined },
-            { cx: THERMAL.cardX, cy: THERMAL.cy, hw: THERMAL.cardHW, hh: THERMAL.cardHH, radius: block ? 14 : THERMAL.cardRadius, skew: 0, material: card, window: { dx: iconX - THERMAL.cardX, dy: 0, r: 38 }, block: block ? { pattern: PATTERN_INDEX[this.pattern], seed: 9.2 } : undefined },
+            { cx: THERMAL.trackX, cy: THERMAL.cy, hw: THERMAL.trackHW, hh: THERMAL.trackHH, radius: ceramic ? 18 : block ? 12 : THERMAL.trackRadius, skew: 0, material: track, ceramic: ceramic ? { glaze: wallGlaze, recessed: true } : undefined, block: block ? { pattern: PATTERN_INDEX.reeds, seed: 2.1 } : undefined },
+            { cx: THERMAL.cardX, cy: THERMAL.cy, hw: THERMAL.cardHW, hh: THERMAL.cardHH, radius: ceramic ? 14 : block ? 14 : THERMAL.cardRadius, skew: 0, material: card, ceramic: ceramic ? { glaze: cardGlaze } : undefined, window: { dx: iconX - THERMAL.cardX, dy: 0, r: 38 }, block: block ? { pattern: PATTERN_INDEX[this.pattern], seed: 9.2 } : undefined },
           ],
           above,
         },
@@ -321,6 +326,7 @@ export class ThermalController implements StageController {
               skew: 0,
               material: thumb,
               block: block ? { pattern: PATTERN_INDEX.clear, seed: 3.3 } : undefined,
+              ceramic: ceramic ? { glaze: thumbGlaze } : undefined,
               edge: this.edge.params(color),
             },
           ],

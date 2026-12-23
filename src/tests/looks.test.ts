@@ -11,7 +11,7 @@ describe('V4 surface looks', () => {
     lookStore.set('chrome' as never);
     expect(lookStore.get()).toBe('reeded');
     lookStore.reset();
-    expect(lookStore.get()).toBe('block');
+    expect(lookStore.get()).toBe('ceramic');
     for (const l of LOOKS) expect(LOOK_INDEX[l.id]).toBeTypeOf('number');
     expect(isTile('liquid')).toBe(false);
     expect(isTile('window')).toBe(true);
@@ -61,5 +61,25 @@ describe('V4 surface looks', () => {
     expect(ts.layers[0].shapes.every((sh) => sh.block)).toBe(true);
     expect(ts.layers[0].shapes[1].block?.pattern).toBe(PATTERN_INDEX.clear);
     expect(patternStore.get()).toBe('wave');
+  });
+
+  test('glazed ceramic: Solar sits in a recessed tray, its tile glaze turns from cobalt to honey; Thermal glazes every shape', () => {
+    const s = new SolarController(false);
+    s.setLook('ceramic');
+    const night = s.scene(sceneCtx());
+    expect(night.look).toBe(LOOK_INDEX.ceramic);
+    expect(night.layers[0].shapes[0].ceramic?.recessed).toBe(true);
+    const nightGlaze = night.layers[1].shapes[0].ceramic!.glaze;
+    expect(nightGlaze[2]).toBeGreaterThan(nightGlaze[0]); // blue by night
+    s.setOn(true);
+    for (let i = 0; i < 120; i++) s.step(1 / 60);
+    const dayGlaze = s.scene(sceneCtx()).layers[1].shapes[0].ceramic!.glaze;
+    expect(dayGlaze[0]).toBeGreaterThan(dayGlaze[2]); // warm by day
+    const t = new ThermalController(22);
+    t.setLook('ceramic');
+    const ts = t.scene(sceneCtx());
+    expect([...ts.layers[0].shapes, ...ts.layers[1].shapes].every((sh) => sh.ceramic)).toBe(true);
+    expect(ts.layers[0].shapes[0].ceramic?.recessed).toBe(true);
+    expect(ts.layers[0].shapes[1].ceramic?.recessed).toBeFalsy();
   });
 });

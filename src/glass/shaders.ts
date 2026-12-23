@@ -49,7 +49,8 @@ uniform vec4 uEdge[MAXS];   // head, intensity, direction, width
 uniform vec4 uEdge2[MAXS];  // rgb, trail
 uniform vec4 uWin[MAXS];   // tile window per shape: dx, dy (design units), half-size, on
 uniform vec4 uBlock[MAXS];  // glass block per shape: pattern (0 wave, 1 diamond, 2 reeds, 3 clear), seed, -, on
-uniform int uLook;         // 0 liquid glass, 1 frosted tile, 2 reeded tile, 3 frosted tile with a clear window
+uniform vec4 uGlaze[MAXS];  // glazed ceramic per shape: glaze rgb, w: 0 off, 1 raised tile, 2 recessed tray
+uniform int uLook;         // 0 liquid glass, 1 frosted tile, 2 reeded tile, 3 frosted tile with a clear window, 4 glass block, 5 glazed ceramic
 uniform float uUnionK;      // > 0: shapes fuse into one surface with this fillet width
 uniform vec4 uRad[MAXS];    // per-corner radii (local y-up: +x+y, +x-y, -x-y, -x+y); x < 0 = uniform radius
 
@@ -133,10 +134,123 @@ vec2 outwardRR(vec2 p, vec2 h, float r) {
 }
 
 // ---------------------------------------------------------------- environment
+
+// ---------------------------------------------------------------- glazed ceramic (V4 prototype)
+// Opaque handmade tiles: a pillowed edge where the glaze thins to pale clay,
+// a slightly wavy surface, mottled glaze with iron speckles and faint crazing,
+// and a clear glossy coat that reflects a studio window fixed in the room.
+float gCover = 0.0; // how much of this pixel is opaque ceramic (the content is glazed in, not laid over)
+
+float ceramicH(vec2 lp, vec2 h, float r, float bev, float rec, float seed) {
+  float e = max(-sdRR(lp, h, r), 0.0);
+  float k = clamp(e / bev, 0.0, 1.0);
+  float prof = sqrt(max(1.0 - (1.0 - k) * (1.0 - k), 0.0));
+  // handmade: the face is never quite flat
+  float wav = (vnoise(lp * 0.016 + seed) - 0.5) * 0.5 + (vnoise(lp * 0.05 + seed * 2.7) - 0.5) * 0.14;
+  return (rec > 0.5 ? -prof : prof) + wav * 0.6 * k;
+}
+
+// distance to the nearest crack of a voronoi network (crazing in the glaze)
+float crackle(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  float d1 = 8.0, d2 = 8.0;
+  for (int y = -1; y <= 1; y++) {
+    for (int x = -1; x <= 1; x++) {
+      vec2 o = vec2(float(x), float(y));
+      vec2 pt = vec2(hash(i + o), hash(i + o + 7.13));
+      float dd = length(o + pt - f);
+      if (dd < d1) { d2 = d1; d1 = dd; } else if (dd < d2) d2 = dd;
+    }
+  }
+  return d2 - d1;
+}
+
+// a studio window reflected in the glaze; fixed in the room, so it slides over a moving tile
+float roomWindow(vec2 d, vec3 n) {
+  vec2 q = d + vec2(n.x, -n.y) * 220.0;
+  vec2 c = vec2(uSize.x * 0.24, uSize.y * 0.16);
+  vec2 p = q - c;
+  p = vec2(p.x * 0.97 + p.y * 0.24, p.y * 0.97 - p.x * 0.24);
+  vec2 hs = vec2(170.0, 105.0);
+  vec2 dd = abs(p) - hs;
+  float box = 1.0 - smoothstep(-12.0, 12.0, max(dd.x, dd.y));
+  // mullions: the cross of the window frame
+  float mull = 1.0 - 0.85 * exp(-pow(p.x / 5.0, 2.0)) - 0.85 * exp(-pow((p.y + 18.0) / 4.5, 2.0));
+  return box * clamp(mull, 0.0, 1.0);
+}
+
+vec3 glazeShade(vec2 d, vec2 lp, vec2 h, float r, vec3 glaze, float rec, float seed, vec4 inl, vec2 inlG, float bev) {
+  float e = max(-sdRR(lp, h, r), 0.0);
+  float k = clamp(e / bev, 0.0, 1.0);
+  float ep = 0.8;
+  vec2 g = vec2(ceramicH(lp + vec2(ep, 0.0), h, r, bev, rec, seed) - ceramicH(lp - vec2(ep, 0.0), h, r, bev, rec, seed),
+                ceramicH(lp + vec2(0.0, ep), h, r, bev, rec, seed) - ceramicH(lp - vec2(0.0, ep), h, r, bev, rec, seed)) / (2.0 * ep);
+  float hs = bev * 0.5;
+  // glazed-in pixels stand a hair proud of the surface
+  vec3 n = normalize(vec3(-g * hs - inlG * 1.4, 1.0));
+  bool dark = uEnvKind == 1;
+  // glaze colour: handmade mottling, a drifting tone and the odd iron speck
+  float mot = fbm(lp * 0.03 + seed * 5.1);
+  vec3 gl = glaze * (0.95 + mot * 0.09);
+  gl = mix(gl, gl * vec3(1.035, 1.0, 0.955), vnoise(lp * 0.012 + seed));
+  float speck = smoothstep(0.93, 0.97, vnoise(lp * 0.7 + seed * 13.0)) * 0.22;
+  gl *= 1.0 - speck * vec3(0.45, 0.52, 0.6);
+  gl = mix(gl, inl.rgb, clamp(inl.a, 0.0, 1.0));
+  // the glaze runs thin over the rounded edge and the pale clay shows through
+  float brk = (1.0 - smoothstep(0.08, 0.75, k)) * (rec > 0.5 ? 0.35 : 1.0);
+  vec3 clay = dark ? vec3(0.42, 0.38, 0.35) : vec3(0.93, 0.88, 0.81);
+  gl = mix(gl, mix(gl, clay, 0.55), brk * 0.6);
+  // and pools, deeper and richer, at the foot of a tray's wall
+  float pool = rec > 0.5 ? exp(-pow((e - bev) / (bev * 0.6), 2.0)) : 0.0;
+  gl = mix(gl, gl * gl * 1.15, pool * 0.35);
+  // crazing: a fine network of hairline cracks, only visible on pale glazes
+  float lum = dot(gl, vec3(0.3, 0.55, 0.15));
+  float craze = 1.0 - smoothstep(0.0, 0.035, crackle(lp * 0.055 + seed));
+  gl *= 1.0 - craze * 0.018 * smoothstep(0.5, 0.85, lum);
+  // diffuse light from the upper left, normalised so a flat face keeps its colour
+  vec3 L = normalize(vec3(-0.45, 0.6, 0.66));
+  float lamb = clamp(dot(n, L) / L.z, 0.0, 1.7);
+  vec3 col = gl * mix(1.0, lamb, 0.85);
+  // a tray is darker toward its walls
+  if (rec > 0.5) col *= 1.0 - 0.22 * exp(-max(e - bev * 0.6, 0.0) / (bev * 1.6));
+  // the clear glaze coat: Fresnel reflections of the room, the window and the lamp
+  float F = 0.045 + 0.955 * pow(1.0 - n.z, 5.0);
+  vec3 Rv = reflect(vec3(0.0, 0.0, -1.0), n);
+  vec3 room = dark ? vec3(0.08, 0.085, 0.11) : mix(vec3(0.8, 0.8, 0.84), vec3(1.0), 0.5 + 0.5 * Rv.y);
+  float win = roomWindow(d, n);
+  col += (room * 0.5 + win * (dark ? vec3(0.55, 0.6, 0.8) : vec3(1.0, 0.99, 0.96)) * 2.4) * F;
+  float rl = max(dot(Rv, L), 0.0);
+  col += vec3(pow(rl, 260.0) * 1.3 + pow(rl, 28.0) * 0.07) * (dark ? 0.8 : 1.0);
+  return col;
+}
+
+// a wall of small handmade tiles behind the controls, in the same glaze
+vec3 ceramicWall(vec2 d) {
+  float cell = 72.0;
+  float gap = 3.0;
+  vec2 id = floor(d / cell);
+  vec2 q = d - (id + 0.5) * cell;
+  vec2 lp = vec2(q.x, -q.y);
+  vec2 h = vec2(cell * 0.5 - gap * 0.5);
+  bool dark = uEnvKind == 1;
+  vec3 glaze = dark ? vec3(0.115, 0.12, 0.155) : vec3(0.935, 0.925, 0.915);
+  glaze *= 0.975 + hash(id + 3.0) * 0.05;
+  float sd = sdRR(lp, h, 3.5);
+  vec3 grout = dark ? vec3(0.05, 0.05, 0.062) : vec3(0.80, 0.79, 0.775);
+  grout *= 0.94 + vnoise(d * 0.35) * 0.1;
+  // grout sits in shadow right against each tile's edge
+  grout *= 1.0 - 0.18 * exp(-max(sd, 0.0) / 1.2);
+  if (sd > 1.0) return grout;
+  vec3 t = glazeShade(d, lp, h, 3.5, glaze, 0.0, hash(id) * 10.0, vec4(0.0), vec2(0.0), 5.0);
+  return mix(t, grout, smoothstep(-0.6, 0.6, sd * uScale) );
+}
+
 vec3 envColor(vec2 d) {
   vec2 n = d / uSize;
   vec3 col;
-  if (uEnvKind == 0) {
+  if (uLook == 5 && uEnvKind <= 1) {
+    col = ceramicWall(d);
+  } else if (uEnvKind == 0) {
     // Pearl: neutral lavender-pearl studio, soft vignette, faint prismatic streaks
     col = mix(vec3(0.957, 0.950, 0.957), vec3(0.918, 0.910, 0.940), smoothstep(0.0, 1.0, n.y * 0.8 + n.x * 0.2));
     col += vec3(0.018, 0.014, 0.010) * exp(-dot(n - vec2(0.3, 0.15), n - vec2(0.3, 0.15)) * 5.0);
@@ -648,6 +762,48 @@ vec3 shadeBlock(vec2 d, vec3 base, float sd, vec2 outward, vec2 lp, vec2 h, floa
   return col;
 }
 
+
+/**
+ * Glazed ceramic tile (or a recessed tray in a tiled wall). Opaque: the
+ * layer's own content (the pixel icon, ticks) is glazed into the surface,
+ * so the gloss, the window reflection and the edge light pass over it.
+ */
+vec3 shadeCeramic(vec2 d, vec3 base, float sd, vec2 lp, vec2 h, float r, Mat M, vec4 gz, int i) {
+  float px = 1.0 / uScale;
+  float inside = 1.0 - smoothstep(-0.7 * px, 0.7 * px, sd);
+  if (inside <= 0.0) return base;
+  float rec = gz.w > 1.5 ? 1.0 : 0.0;
+  float m = min(h.x, h.y);
+  float bev = rec > 0.5 ? clamp(m * 0.14, 5.0, 14.0) : clamp(m * 0.16, 5.0, 12.0);
+  vec4 c = vec4(0.0);
+  vec2 inlG = vec2(0.0);
+  if (uHasContent == 1) {
+    c = texture(uContent, toUv(d));
+    float ep = 0.9;
+    float ax = texture(uContent, toUv(d + vec2(ep, 0.0))).a - texture(uContent, toUv(d - vec2(ep, 0.0))).a;
+    float ay = texture(uContent, toUv(d - vec2(0.0, ep))).a - texture(uContent, toUv(d + vec2(0.0, ep))).a;
+    inlG = vec2(ax, ay) / (2.0 * ep);
+  }
+  vec3 ic = c.a > 0.002 ? c.rgb / c.a : vec3(0.0);
+  vec3 col = glazeShade(d, lp, h, r, gz.rgb, rec, float(i) * 3.7 + gz.r * 11.0, vec4(ic, c.a), inlG, bev);
+  // the state light falls on the glaze and is caught by its gloss
+  float gd = length(d - uGlowPos) / max(uGlowRadius, 1.0);
+  col = screenBlend(col, uGlowColor * uGlowStrength * exp(-gd * gd * 1.6) * 0.9);
+  // the travelling edge light glints along the glazed rim
+  float edgeOn = M.e.y * uTune2.x;
+  if (edgeOn > 0.001) {
+    float e = max(-sd, 0.0);
+    float uu = perimU(lp, h, r);
+    float dl = fract(uu - M.e.x + 0.5) - 0.5;
+    float along = dl * M.e.z;
+    float core = exp(-pow(dl / max(M.e.w, 1e-3), 2.0));
+    float trailv = along < 0.0 ? exp(along / max(M.e2.w, 1e-3)) * 0.6 : 0.0;
+    col = screenBlend(col, mix(M.e2.rgb, vec3(1.0), 0.4 * core) * max(core, trailv) * edgeOn * exp(-e / (bev * 0.45)) * 1.2);
+  }
+  gCover = max(gCover, inside);
+  return mix(base, col, inside);
+}
+
 // light focused by the blocks of the next layer: rippling caustics inside their shadow
 float blockCaustic(vec2 d) {
   float acc = 0.0;
@@ -668,6 +824,7 @@ vec3 applyGlass(int i, vec2 d, vec3 base) {
   vec2 lp, h;
   float r;
   float sd = shapeSd(i, d, lp, h, r);
+  if (uLook == 5 && uGlaze[i].w > 0.5) return shadeCeramic(d, base, sd, lp, h, r, matOf(i), uGlaze[i], i);
   if (uLook == 4 && uBlock[i].w > 0.5) return shadeBlock(d, base, sd, outwardRR(lp, h, r), lp, h, r, matOf(i), uBlock[i]);
   if (uLook > 0 && uLook < 4) return shadeTile(d, base, sd, outwardRR(lp, h, r), lp, h, r, matOf(i), uWin[i]);
   return shade(d, base, sd, outwardRR(lp, h, r), lp, h, r, uGeom2[i].y, matOf(i));
@@ -788,7 +945,8 @@ void main() {
   if (uLook == 4 && uShadowCount > 0) col = screenBlend(col, vec3(1.0, 0.98, 0.9) * blockCaustic(d) * (uEnvKind == 1 ? 0.18 : 0.32));
   if (uHasContent == 1) {
     vec4 c = texture(uContent, fc / uRes);
-    col = col * (1.0 - c.a) + c.rgb;
+    // over ceramic the content is already glazed into the tile
+    col = col * (1.0 - c.a * (1.0 - gCover)) + c.rgb * (1.0 - gCover);
   }
   outColor = vec4(col, 1.0);
 }
